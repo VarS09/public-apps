@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Save to library</title>
+<meta name="description" content="Saves a link, with optional labels, to a private GitHub repository.">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1f5f8b">
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --text: #16191d; --muted: #5d6670; --line: #d9dee4;
+  --accent: #1f5f8b; --accent-text: #ffffff; --chip: #eef2f6; --chip-on: #1f5f8b; --chip-on-text: #ffffff;
+  --ok: #1d7a46; --err: #b3261e; --radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121417; --card: #1b1e22; --text: #e8eaed; --muted: #9aa3ad; --line: #2e333a;
+    --accent: #6fb1e0; --accent-text: #0b1620; --chip: #262b31; --chip-on: #6fb1e0; --chip-on-text: #0b1620;
+    --ok: #5cc98a; --err: #f28b82;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+main { max-width: 520px; margin: 0 auto; }
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+h1 { font-size: 1.15rem; margin: 0; font-weight: 650; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+label.f { display: block; font-size: .85rem; color: var(--muted); margin: 14px 0 6px; }
+label.f:first-child { margin-top: 0; }
+input[type=text], input[type=url], input[type=password] {
+  width: 100%; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; min-height: 44px;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  font: inherit; font-size: .92rem; border: 1px solid var(--line); background: var(--chip); color: var(--text);
+  border-radius: 999px; padding: 7px 13px; min-height: 36px; cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-text); border-color: var(--chip-on); }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+button.primary, button.secondary {
+  font: inherit; font-weight: 600; border-radius: 10px; min-height: 48px; padding: 0 18px; cursor: pointer;
+}
+button.primary { background: var(--accent); color: var(--accent-text); border: 0; width: 100%; margin-top: 18px; }
+button.primary:disabled { opacity: .55; cursor: default; }
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button.icon { background: none; border: 0; color: var(--muted); font: inherit; font-size: .9rem; cursor: pointer;
+  min-height: 40px; padding: 0 4px; }
+.hint { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
+.status { margin-top: 14px; font-size: .95rem; min-height: 1.4em; }
+.status.ok { color: var(--ok); } .status.err { color: var(--err); }
+.status a, .links a { color: var(--accent); }
+.links { margin-top: 14px; font-size: .9rem; display: flex; gap: 16px; flex-wrap: wrap; }
+.empty { color: var(--muted); font-size: .9rem; }
+.bm { display: inline-block; margin-top: 6px; padding: 8px 12px; border: 1px dashed var(--accent); border-radius: 8px;
+  color: var(--accent); text-decoration: none; font-weight: 600; }
+ol { padding-left: 20px; margin: 8px 0 0; } ol li { margin: 6px 0; font-size: .92rem; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Save to library</h1>
+    <button class="icon" id="toSettings" type="button" hidden>Settings</button>
+  </header>
+
+  <!-- Saving -->
+  <section class="card" id="saveView" hidden>
+    <label class="f" for="url">Link</label>
+    <input id="url" type="url" inputmode="url" placeholder="Paste a link" autocomplete="off">
+    <p class="hint" id="dup" hidden></p>
+
+    <label class="f" for="title">Title <span style="font-weight:400">(optional; used only when none can be found)</span></label>
+    <input id="title" type="text" autocomplete="off">
+
+    <label class="f">Your labels <span style="font-weight:400">(optional)</span></label>
+    <div class="chips" id="labelChips"></div>
+    <div class="row" style="margin-top:8px">
+      <input id="newLabel" type="text" placeholder="New label" autocomplete="off" enterkeyhint="done">
+      <button class="secondary" id="addLabel" type="button">Add</button>
+    </div>
+
+    <label class="f">Type <span style="font-weight:400">(optional; found automatically)</span></label>
+    <div class="chips" id="typeChips"></div>
+
+    <button class="primary" id="save" type="button">Save</button>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <div class="links"><a id="libLink" href="#" target="_blank" rel="noopener">Open library</a></div>
+  </section>
+
+  <!-- Settings -->
+  <section class="card" id="setupView" hidden>
+    <label class="f" for="token">GitHub key (stays on this device only)</label>
+    <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
+    <label class="f" for="repo">Repository</label>
+    <input id="repo" type="text" autocomplete="off" placeholder="owner/repository">
+    <label class="f" for="path">File</label>
+    <input id="path" type="text" autocomplete="off">
+    <button class="primary" id="saveSetup" type="button">Check and use</button>
+    <div class="status" id="setupStatus" role="status" aria-live="polite"></div>
+
+    <div style="margin-top:22px">
+      <strong style="font-size:.95rem">On a laptop</strong>
+      <p class="hint">Drag this button to the browser's bookmarks bar. On a paper's page, click it.</p>
+      <a class="bm" id="bookmarklet" href="#">Save to library</a>
+    </div>
+    <div style="margin-top:18px">
+      <strong style="font-size:.95rem">On Android</strong>
+      <ol>
+        <li>Open this page in Chrome, menu (⋮) → <em>Add to Home screen</em> → <em>Install</em>.</li>
+        <li>On any page: Share → <em>Save to library</em>.</li>
+      </ol>
+    </div>
+    <div class="links">
+      <button class="icon" id="forget" type="button">Remove the key from this device</button>
+      <button class="icon" id="backToSave" type="button" hidden>Back</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const DEFAULTS = { repo: "VarS09/utilities", path: "bookmarks/saved.tsv" };
+const KINDS = ["paper", "notes", "article", "video", "book"];
+const STORE = "save-to-library";
+const $ = id => document.getElementById(id);
+
+function loadCfg() { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch { return null; } }
+function storeCfg(c) { try { localStorage.setItem(STORE, JSON.stringify(c)); return true; } catch { return false; } }
+let cfg = loadCfg();
+
+// ---- what was shared ----
+const params = new URLSearchParams(location.search);
+function firstUrl(s) { const m = (s || "").match(/https?:\/\/[^\s<>"']+/); return m ? m[0].replace(/[).,;]+$/, "") : ""; }
+const sharedUrl = (params.get("url") && firstUrl(params.get("url"))) || firstUrl(params.get("text")) || "";
+let sharedTitle = (params.get("title") || "").trim();
+if (!sharedTitle && params.get("text")) sharedTitle = params.get("text").replace(firstUrl(params.get("text")), "").trim();
+
+// ---- GitHub contents API ----
+function api(path, opts = {}) {
+  return fetch("https://api.github.com/" + path, {
+    ...opts,
+    headers: { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", ...(opts.headers || {}) },
+    cache: "no-store",
+  });
+}
+const enc = new TextEncoder(), dec = new TextDecoder();
+function b64decode(b) { const bin = atob(b.replace(/\s/g, "")); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return dec.decode(u); }
+function b64encode(s) { const u = enc.encode(s); let bin = "";
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(bin); }
+function contentsPath() { return "repos/" + cfg.repo + "/contents/" + cfg.path.split("/").map(encodeURIComponent).join("/"); }
+
+async function readFile() {
+  const r = await api(contentsPath());
+  if (r.status === 404) return { text: "", sha: null };
+  if (!r.ok) throw new Error(await explain(r));
+  const j = await r.json();
+  if (j.content || !j.size) return { text: j.content ? b64decode(j.content) : "", sha: j.sha };
+  const b = await api("repos/" + cfg.repo + "/git/blobs/" + j.sha);       // files over 1 MB
+  if (!b.ok) throw new Error(await explain(b));
+  return { text: b64decode((await b.json()).content), sha: j.sha };
+}
+async function explain(r) {
+  if (r.status === 401) return "the key is not valid (expired or mistyped). Open Settings.";
+  if (r.status === 403) return "the key may not write to this repository. Open Settings.";
+  if (r.status === 404) return "repository not found, or the key has no access to it.";
+  let m = ""; try { m = (await r.json()).message || ""; } catch {}
+  return "GitHub answered " + r.status + (m ? " (" + m + ")" : "") + ".";
+}
+
+// ---- labels from the file ----
+let fileCache = null;
+function parse(text) {
+  const rows = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.startsWith("added\t") || line.startsWith("#")) continue;
+    const c = line.split("\t"); rows.push({ added: c[0] || "", url: (c[1] || "").trim(), labels: c[2] || "" });
+  }
+  return rows;
+}
+function keyOf(u) {
+  const a = u.match(/(?:arxiv\.org|alphaxiv\.org)\/(?:abs|pdf|html|overview)\/([a-z\-]+(?:\.[A-Z]{2})?\/\d{7}|\d{4}\.\d{4,5})/i);
+  if (a) return "arxiv:" + a[1].toLowerCase();
+  const d = decodeURIComponent(u).match(/(10\.\d{4,9}\/[^\s?#&]+)/);
+  if (d) return "doi:" + d[1].replace(/(\.pdf|\/full|\/abstract|\/epdf|\/pdf)$/i, "").toLowerCase();
+  return u.replace(/#.*$/, "").replace(/\/$/, "");
+}
+const selected = new Set();
+let kind = "";
+function renderLabelChips(all) {
+  const box = $("labelChips"); box.textContent = "";
+  if (!all.length) { const p = document.createElement("span"); p.className = "empty";
+    p.textContent = "None yet. Type one below."; box.append(p); return; }
+  for (const l of all) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = l;
+    b.setAttribute("aria-pressed", selected.has(l.toLowerCase()) ? "true" : "false");
+    b.onclick = () => { const k = l.toLowerCase();
+      selected.has(k) ? selected.delete(k) : selected.add(k);
+      b.setAttribute("aria-pressed", selected.has(k) ? "true" : "false"); };
+    box.append(b);
+  }
+}
+let knownLabels = [];
+function labelsFrom(rows) {
+  const count = new Map();
+  for (const r of rows) for (let l of r.labels.split(",")) { l = l.trim();
+    if (!l || KINDS.includes(l.toLowerCase())) continue;
+    const k = l.toLowerCase(); const e = count.get(k) || { name: l, n: 0 }; e.n++; count.set(k, e); }
+  return [...count.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map(e => e.name);
+}
+function renderTypeChips() {
+  const box = $("typeChips"); box.textContent = "";
+  for (const k of ["", ...KINDS]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = k || "automatic";
+    b.setAttribute("aria-pressed", kind === k ? "true" : "false");
+    b.onclick = () => { kind = k; renderTypeChips(); };
+    box.append(b);
+  }
+}
+function checkDuplicate() {
+  const u = $("url").value.trim(); const el = $("dup");
+  if (!fileCache || !u) { el.hidden = true; return; }
+  const k = keyOf(u); const prev = parse(fileCache.text).filter(r => keyOf(r.url) === k);
+  if (!prev.length) { el.hidden = true; return; }
+  const last = prev[prev.length - 1];
+  el.textContent = "Already saved on " + last.added + (last.labels.trim() ? " (labels: " + last.labels.trim() + ")" : "") +
+    ". Saving again replaces its labels if you pick any.";
+  el.hidden = false;
+  if (!selected.size) for (const l of last.labels.split(",")) { const t = l.trim().toLowerCase();
+    if (t && !KINDS.includes(t)) selected.add(t); }
+  renderLabelChips(knownLabels);
+}
+async function loadLabels() {
+  setStatus("status", "", "");
+  try { fileCache = await readFile(); knownLabels = labelsFrom(parse(fileCache.text)); }
+  catch (e) { fileCache = null; knownLabels = []; setStatus("status", "err", "Could not read your list: " + e.message); }
+  renderLabelChips(knownLabels); checkDuplicate();
+}
+function addTypedLabels() {
+  const raw = $("newLabel").value; $("newLabel").value = "";
+  for (let l of raw.split(",")) { l = l.replace(/[\t\n\r]/g, " ").trim(); if (!l) continue;
+    const k = l.toLowerCase(); if (KINDS.includes(k)) { kind = k; renderTypeChips(); continue; }
+    if (!knownLabels.some(x => x.toLowerCase() === k)) knownLabels.push(l);
+    selected.add(k); }
+  renderLabelChips(knownLabels);
+}
+
+// ---- saving ----
+function today() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" +
+  String(d.getDate()).padStart(2, "0"); }
+function setStatus(id, cls, msg, html) { const el = $(id); el.className = "status " + cls;
+  if (html) el.innerHTML = html; else el.textContent = msg; }
+async function save() {
+  addTypedLabels();
+  const url = firstUrl($("url").value.trim());
+  if (!url) { setStatus("status", "err", "Paste a link that starts with http."); return; }
+  const names = knownLabels.filter(l => selected.has(l.toLowerCase()));
+  if (kind) names.push(kind);
+  const clean = s => s.replace(/[\t\n\r]+/g, " ").trim();
+  const line = [today(), clean(url), names.map(clean).join(", "), clean($("title").value)].join("\t") + "\n";
+  $("save").disabled = true; setStatus("status", "", "Saving…");
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const f = await readFile();
+      let text = f.text || "added\turl\tlabels\ttitle\n";
+      if (!text.endsWith("\n")) text += "\n";
+      const short = clean($("title").value) || url;
+      const r = await api(contentsPath(), { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Save: " + short.slice(0, 72), content: b64encode(text + line),
+                               ...(f.sha ? { sha: f.sha } : {}) }) });
+      if (r.ok) { fileCache = { text: text + line, sha: (await r.json()).content.sha };
+        setStatus("status", "ok", "", "Saved. It appears in the library within a minute or two.");
+        if (window.opener) setTimeout(() => window.close(), 1200);
+        return; }
+      if (r.status !== 409 && r.status !== 422) throw new Error(await explain(r));
+    }
+    throw new Error("the file kept changing while saving; try again.");
+  } catch (e) { setStatus("status", "err", "Not saved: " + (e.message || e)); }
+  finally { $("save").disabled = false; }
+}
+
+// ---- views ----
+function libraryUrl() { const dir = cfg.path.replace(/[^/]*$/, "");
+  return "https://github.com/" + cfg.repo + "/blob/HEAD/" + dir + "library.md"; }
+function showSave() {
+  $("setupView").hidden = true; $("saveView").hidden = false; $("toSettings").hidden = false;
+  $("url").value = sharedUrl; $("title").value = sharedUrl ? sharedTitle : "";
+  $("libLink").href = libraryUrl();
+  renderTypeChips(); loadLabels();
+  if (!sharedUrl) $("url").focus();
+}
+function showSetup() {
+  $("saveView").hidden = true; $("setupView").hidden = false; $("toSettings").hidden = true;
+  $("backToSave").hidden = !cfg;
+  $("token").value = cfg ? cfg.token : ""; $("repo").value = cfg ? cfg.repo : DEFAULTS.repo;
+  $("path").value = cfg ? cfg.path : DEFAULTS.path;
+  const page = location.origin + location.pathname;
+  $("bookmarklet").href = "javascript:(()=>{window.open('" + page + "?url='+encodeURIComponent(location.href)+" +
+    "'&title='+encodeURIComponent(document.title),'savetolibrary','width=500,height=720')})()";
+}
+async function saveSetup() {
+  const c = { token: $("token").value.trim(), repo: $("repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, ""),
+              path: $("path").value.trim().replace(/^\//, "") || DEFAULTS.path };
+  if (!c.token || !/^[^/\s]+\/[^/\s]+$/.test(c.repo)) { setStatus("setupStatus", "err", "Fill in the key and owner/repository."); return; }
+  setStatus("setupStatus", "", "Checking…");
+  const prev = cfg; cfg = c;
+  try {
+    const r = await api("repos/" + c.repo);
+    if (!r.ok) throw new Error(await explain(r));
+    const j = await r.json();
+    if (j.permissions && j.permissions.push === false) throw new Error("the key can read but not write this repository.");
+    if (!storeCfg(c)) throw new Error("this browser does not allow storing the key (private window?).");
+    setStatus("setupStatus", "ok", "Ready."); setTimeout(showSave, 500);
+  } catch (e) { cfg = prev; setStatus("setupStatus", "err", "Not ready: " + e.message); }
+}
+
+$("save").onclick = save;
+$("addLabel").onclick = addTypedLabels;
+$("newLabel").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addTypedLabels(); } });
+$("url").addEventListener("change", checkDuplicate);
+$("toSettings").onclick = showSetup;
+$("backToSave").onclick = showSave;
+$("saveSetup").onclick = saveSetup;
+$("forget").onclick = () => { try { localStorage.removeItem(STORE); } catch {} cfg = null; showSetup();
+  setStatus("setupStatus", "ok", "Key removed from this device."); };
+$("bookmarklet").onclick = e => { e.preventDefault(); setStatus("setupStatus", "", "Drag the button to the bookmarks bar instead of clicking it."); };
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+cfg ? showSave() : showSetup();
+</script>
+</body>
+</html>
