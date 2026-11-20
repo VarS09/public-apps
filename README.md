@@ -6,4 +6,13 @@ This repository is public: it holds code only, never data or keys. Apps keep any
 
 | app | what | source of truth |
 |---|---|---|
-| [`save/`](save/) | saves a link + labels to the private `utilities` repo (Android Share menu, laptop bookmarklet) | `VarS09/utilities` → `bookmarks/save-page/` (copy it here after changes) |
+| [`save/`](save/) | saves a link + labels to the private `utilities` repo: web app (Android Share menu, bookmarklet) **and** browser extension (Safari, Chrome, Brave, Edge) from the same files | here (`save/`); the library itself is in `VarS09/utilities` → `bookmarks/` |
+
+## Install the save button as a browser extension
+Download this repository: **Code → Download ZIP**, unzip; the extension is the `save/` folder (keep it where it is).
+- **Brave / Chrome / Edge** (stays installed): open `brave://extensions` (or `chrome://extensions`) → turn on
+  **Developer mode** → **Load unpacked** → choose the `save` folder → pin the button (puzzle icon → pin).
+- **Safari** (until Safari quits): Safari → Settings → Advanced → tick **Show features for web developers** → the
+  **Developer** tab → **Add Temporary Extension…** → choose the `save` folder → Settings → Extensions → tick it.
+Click the button, paste your GitHub key once (Settings view), then: button → labels → Save.
+Updating: download again, replace the folder, then reload the extension (Brave: the circular arrow on its card).

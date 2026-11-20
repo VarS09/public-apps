@@ -1,7 +1,7 @@
 // Lets Android install the page and show it in the Share menu. Pages are always loaded fresh from the network when
 // online (so updates arrive at once); the cached copy is only used offline. GitHub API calls are never cached.
-const CACHE = "save-to-library-v1";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png"];
+const CACHE = "save-to-library-v2";
+const SHELL = ["./", "./index.html", "./app.js", "./manifest.webmanifest", "./icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
