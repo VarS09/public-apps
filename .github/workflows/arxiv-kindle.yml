@@ -1,0 +1,20 @@
+name: arXiv listings
+on:
+  schedule:
+    - cron: "17 2,5 * * 1-5"   # UTC. arXiv announces at 20:00 US Eastern (00:00 or 01:00 UTC); the second run is a backup.
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: arxiv-kindle}
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 arxiv-kindle/build.py
+      - name: Save the new days (GitHub Pages then publishes them; regular commits also keep the schedule alive)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A arxiv-kindle
+          git diff --cached --quiet || { git commit -m "arxiv-kindle: update listings" && git pull --rebase && git push; }

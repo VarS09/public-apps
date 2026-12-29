@@ -1,18 +1,10 @@
-# apps
+# public-apps
 
-Small personal web apps, published with GitHub Pages at `https://vars09.github.io/apps/<app>/` (one folder per app).
-This repository is public: it holds code only, never data or keys. Apps keep any key in the visitor's own browser
-(`localStorage`); all apps here share that storage, so only the owner's own code belongs here.
+Everything here is public, published with GitHub Pages: `https://vars09.github.io/public-apps/<folder>/`. Never put keys or private data here.
 
-| app | what | source of truth |
-|---|---|---|
-| [`save/`](save/) | saves a link + labels to the private `utilities` repo: web app (Android Share menu, bookmarklet) **and** browser extension (Safari, Chrome, Brave, Edge) from the same files | here (`save/`); the library itself is in `VarS09/utilities` → `bookmarks/` |
+| folder | what |
+|---|---|
+| `arxiv-kindle/` | arXiv's daily listings and HTML papers with math drawn by MathJax, for a Kindle's browser. `build.py` mirrors the last 5 announcement days of the categories at its top; `read.html?id=<arXiv id>` loads a paper from arXiv in the visitor's browser (no paper is stored here). |
+| `website-files/` | files linked from the personal website. Renaming a file, this folder or the repository breaks those links. |
 
-## Install the save button as a browser extension
-Download this repository: **Code → Download ZIP**, unzip; the extension is the `save/` folder (keep it where it is).
-- **Brave / Chrome / Edge** (stays installed): open `brave://extensions` (or `chrome://extensions`) → turn on
-  **Developer mode** → **Load unpacked** → choose the `save` folder → pin the button (puzzle icon → pin).
-- **Safari** (until Safari quits): Safari → Settings → Advanced → tick **Show features for web developers** → the
-  **Developer** tab → **Add Temporary Extension…** → choose the `save` folder → Settings → Extensions → tick it.
-Click the button, paste your GitHub key once (Settings view), then: button → labels → Save.
-Updating: download again, replace the folder, then reload the extension (Brave: the circular arrow on its card).
+`.github/workflows/arxiv-kindle.yml` runs `build.py` every weekday. Listing data comes from arXiv.org; these are not arXiv pages.
