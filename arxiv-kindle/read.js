@@ -26,6 +26,8 @@ var MathJax = {loader: {load: ['ui/lazy']}, options: {enableMenu: false, enableA
       if (k >= 0 && (k === 0 || h.indexOf('/html/' + id.replace(/v\d+$/, '')) >= 0)) a.setAttribute('href', h.slice(k));
     });
     box.innerHTML = '';
+    document.getElementById('top').appendChild(document.createTextNode(' '));
+    document.getElementById('top').appendChild(starButton(id.replace(/v\d+$/, '')));
     box.appendChild(document.importNode(art, true));
     var s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/mml-chtml.js';
