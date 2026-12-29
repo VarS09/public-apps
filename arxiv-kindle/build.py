@@ -130,8 +130,7 @@ def index_page(listings, today):
                 else:
                     out.append(f"<li>{label}: {'nothing yet' if day == today else 'no announcement'}</li>\n")
             out.append("</ul>\n")
-    out.append('<div id="word"></div>\n'
-               "<p>Data from arXiv.org. Not an arXiv page.</p></body></html>\n")
+    out.append("<p>Data from arXiv.org. Not an arXiv page.</p></body></html>\n")
     return "".join(out)
 
 

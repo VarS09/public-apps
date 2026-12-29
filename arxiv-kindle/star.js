@@ -1,7 +1,7 @@
-// Star button: sends a paper's arXiv number and the owner's word to a Google Form. The utilities repository
-// reads the answers and ignores those without the right word. The word is typed once and kept in this browser only.
+// Star button: sends a paper's arXiv number to a Google Form, whose answers the utilities repository reads.
+// Anyone could send a number, so the reader must accept only valid arXiv numbers, and only a limited number a day.
 var FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdfsLPiKVHuKle-iNzyyblWR6qBpIuBWtzXYQmgUjukPcnwDA/formResponse',
-    PAPER = 'entry.292962850', WORD = 'entry.925155836';
+    PAPER = 'entry.292962850';
 
 function starred(id, add) {            // starred papers, remembered in this browser for 30 days
   var all = {}, day = Math.floor(Date.now() / 864e5), k;
@@ -14,28 +14,12 @@ function starred(id, add) {            // starred papers, remembered in this bro
   return all.hasOwnProperty(id);
 }
 
-function wordForm(done) {              // a small box asking for the word; calls done() once it is saved
-  var f = document.createElement('form');
-  f.innerHTML = 'Your word: <input size="12" autocomplete="off" autocapitalize="off"> <button>Save</button>';
-  f.onsubmit = function () {
-    var w = f.querySelector('input').value.trim();
-    if (w) { localStorage.setItem('word', w); done(); }
-    return false;
-  };
-  return f;
-}
-
 function starButton(id) {
   var span = document.createElement('span'), b = document.createElement('button');
   function show(t) { b.textContent = t; }
   function send() {
-    var word = localStorage.getItem('word');
-    if (!word) {
-      if (!span.querySelector('form')) span.appendChild(wordForm(function () { span.removeChild(span.lastChild); send(); }));
-      return;
-    }
     show('Sending…');
-    fetch(FORM, {method: 'POST', mode: 'no-cors', body: new URLSearchParams([[PAPER, id], [WORD, word]])}).then(
+    fetch(FORM, {method: 'POST', mode: 'no-cors', body: new URLSearchParams([[PAPER, id]])}).then(
       function () { starred(id, true); show('★ Starred'); },
       function () { show('Not sent, tap again'); });
   }
@@ -52,9 +36,4 @@ document.addEventListener('DOMContentLoaded', function () {
     var a = dt.querySelector('a[href^="https://arxiv.org/abs/"]');
     if (a) { dt.appendChild(document.createTextNode(' ')); dt.appendChild(starButton(a.getAttribute('href').slice(22))); }
   });
-  var box = document.getElementById('word');                                      // start page: set or change the word
-  if (box) (function draw() {
-    box.textContent = localStorage.getItem('word') ? 'Your word for stars is saved in this browser. To change it: ' : 'To star papers, type your word once. ';
-    box.appendChild(wordForm(draw));
-  })();
 });
