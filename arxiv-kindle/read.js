@@ -1,11 +1,16 @@
 // Fetches a paper's HTML from arXiv and lets MathJax draw the math, for browsers without MathML.
 var MathJax = {loader: {load: ['ui/lazy']}, options: {enableMenu: false, enableAssistiveMml: false}};
 (function () {
-  var box = document.getElementById('paper'), m = location.search.match(/[?&]id=(\d{4}\.\d{4,5}(v\d+)?)/);
-  if (!m) { box.textContent = 'No arXiv id in the address.'; return; }
-  var id = m[1], base = 'https://arxiv.org/html/' + id, x = new XMLHttpRequest();
-  function fail() { box.innerHTML = 'arXiv has no HTML for this paper. <a href="https://arxiv.org/pdf/' + id + '">PDF</a>'; }
-  x.onerror = x.ontimeout = function () { box.textContent = 'arXiv did not answer. Reload the page to try again.'; };
+  // the id comes from a list link or is typed by hand: 2612.41892, 2612.41892v1, cond-mat/9307009, with or without arXiv: or a URL
+  var box = document.getElementById('paper'), typed = decodeURIComponent(location.search.replace(/\+/g, ' ')),
+      m = typed.match(/(\d{4}\.\d{4,5}|[a-z-]+(\.[a-z]{2})?\/\d{7})(v\d+)?/i);
+  if (!m) { box.textContent = 'This is not an arXiv number. Examples: 2612.41892 or cond-mat/9307009'; return; }
+  var id = m[0], base = 'https://arxiv.org/html/' + id, x = new XMLHttpRequest();
+  function fail() {  // the browser cannot tell a missing page from a lost connection here
+    box.innerHTML = 'arXiv has no HTML for ' + id + ', or did not answer. Check the number, or reload to try again. ' +
+      '<a href="https://arxiv.org/abs/' + id + '">Abstract</a>';
+  }
+  x.onerror = x.ontimeout = fail;
   x.onload = function () {
     var doc = new DOMParser().parseFromString(x.responseText, 'text/html'), art = doc.querySelector('article');
     if (x.status !== 200 || !art) { fail(); return; }

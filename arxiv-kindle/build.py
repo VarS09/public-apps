@@ -10,7 +10,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-CATEGORIES = {  # edit to taste: arXiv category -> name shown
+CATEGORIES = {  # edit to taste: arXiv category -> name shown (the page sorts them by name)
     "cond-mat.str-el": "Strongly Correlated Electrons",
     "cond-mat.supr-con": "Superconductivity",
     "cond-mat.mes-hall": "Mesoscale and Nanoscale Physics",
@@ -24,6 +24,11 @@ HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <link rel="stylesheet" href="{root}style.css">
 <script>MathJax={{loader:{{load:['ui/lazy']}},tex:{{inlineMath:[['$','$'],['\\\\(','\\\\)']],processEscapes:true}},options:{{enableMenu:false,enableAssistiveMml:false}}}};</script>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script></head><body>
+"""
+
+
+OPEN_BOX = """<form action="read.html"><label>arXiv number: <input name="id" size="18" autocomplete="off" autocapitalize="off"></label>
+<button>Open</button></form>
 """
 
 
@@ -54,11 +59,9 @@ def entry_html(entry):
     ident = re.search(r'href ?="/abs/([^"]+)"', head).group(1)
     note = re.search(r"\((?:cross-list from [^)]*|replaced)\)", head)
     full = re.search(r'href="https://arxiv\.org/html/([^"]+)"', head)
-    links = [f'<a href="https://arxiv.org/pdf/{ident}">pdf</a>']
-    if full:
-        links.append(f'<a href="../read.html?id={full.group(1)}">html</a>')
+    link = f'<a href="../read.html?id={full.group(1)}">html</a>' if full else "no html"
     out = [f'<dt>{number} <a href="https://arxiv.org/abs/{ident}">arXiv:{ident}</a> '
-           f'{note.group() if note else ""} [{", ".join(links)}]</dt>\n<dd>']
+           f'{note.group() if note else ""} [{link}]</dt>\n<dd>']
     for css in ("title", "authors", "comments", "journal-ref", "subjects"):
         m = re.search(rf"<div class='list-{css}[^']*'>(.*?)</div>", body, re.S)
         if m:
@@ -112,7 +115,7 @@ def update(category, today):
 
 def index_page(listings, today):
     monday = today - dt.timedelta(days=today.weekday())
-    out = [HEAD.format(title="arXiv listings", root=""), "<h1>arXiv listings</h1>\n"]
+    out = [HEAD.format(title="arXiv listings", root=""), "<h1>arXiv listings</h1>\n", OPEN_BOX]
     for category, rows in listings.items():
         out.append(f"<h2>{CATEGORIES[category]} ({category})</h2>\n")
         for name, days in (("This week", [r for r in rows if r[0] >= monday]), ("Earlier", [r for r in rows if r[0] < monday])):
@@ -133,7 +136,7 @@ def index_page(listings, today):
 
 def main():
     today = dt.datetime.now(dt.timezone.utc).date()  # arXiv dates a listing by the UTC day on which it appears
-    listings = {category: update(category, today) for category in CATEGORIES}
+    listings = {category: update(category, today) for category in sorted(CATEGORIES, key=CATEGORIES.get)}
     (SITE / "index.html").write_text(index_page(listings, today), encoding="utf-8")
 
 
