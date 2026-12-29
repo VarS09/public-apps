@@ -21,7 +21,7 @@ SITE = Path(__file__).resolve().parent
 
 HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>{title}</title>
-<link rel="stylesheet" href="{root}style.css"><script src="{root}star.js"></script>
+<link rel="stylesheet" href="{root}style.css"><script src="{root}save.js"></script>
 <script>MathJax={{loader:{{load:['ui/lazy']}},tex:{{inlineMath:[['$','$'],['\\\\(','\\\\)']],processEscapes:true}},options:{{enableMenu:false,enableAssistiveMml:false}}}};</script>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script></head><body>
 """

@@ -27,7 +27,7 @@ var MathJax = {loader: {load: ['ui/lazy']}, options: {enableMenu: false, enableA
     });
     box.innerHTML = '';
     document.getElementById('top').appendChild(document.createTextNode(' '));
-    document.getElementById('top').appendChild(starButton(id.replace(/v\d+$/, '')));
+    document.getElementById('top').appendChild(saveButton(id.replace(/v\d+$/, '')));
     box.appendChild(document.importNode(art, true));
     var s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/mml-chtml.js';
