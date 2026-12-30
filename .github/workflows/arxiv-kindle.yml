@@ -11,10 +11,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with: {ref: main, fetch-depth: 2}   # 2: replacing the last commit needs its parent; with 1 the whole history would go
       - run: python3 arxiv-kindle/build.py
       - name: Save the new days (GitHub Pages then publishes them; regular commits also keep the schedule alive)
+        # Old days are not worth keeping: if the last commit is this job's own, it is replaced, so listings leave no history.
+        # The lease makes the push fail, instead of overwriting, if someone else pushed meanwhile; the next run catches up.
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          message="arxiv-kindle: update listings"
           git add -A arxiv-kindle
-          git diff --cached --quiet || { git commit -m "arxiv-kindle: update listings" && git pull --rebase && git push; }
+          git diff --cached --quiet && exit 0
+          replace=""
+          if [ "$(git log -1 --format=%s)" = "$message" ]; then replace="--amend --reset-author"; fi
+          git commit $replace -m "$message"
+          git push --force-with-lease origin HEAD:main
