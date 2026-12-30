@@ -1,4 +1,5 @@
-// Save button: sends a paper's arXiv number to a Google Form, whose answers the utilities repository reads.
+// Save button: sends a paper's arXiv link to a Google Form, whose answers the utilities repository reads.
+// The link and not the bare number: Google Sheets would read 2612.44790 as a number and drop the final zero.
 // Anyone could send a number, so the reader must accept only valid arXiv numbers, and only a limited number a day.
 var FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdfsLPiKVHuKle-iNzyyblWR6qBpIuBWtzXYQmgUjukPcnwDA/formResponse',
     PAPER = 'entry.292962850';
@@ -25,7 +26,7 @@ function saveButton(id) {
   function show(t) { b.innerHTML = ribbon(saved(id)) + t; }
   function send() {
     show('Sending…');
-    fetch(FORM, {method: 'POST', mode: 'no-cors', body: new URLSearchParams([[PAPER, id]])}).then(
+    fetch(FORM, {method: 'POST', mode: 'no-cors', body: new URLSearchParams([[PAPER, 'https://arxiv.org/abs/' + id]])}).then(
       function () { saved(id, true); show('Saved'); },
       function () { show('Not sent, tap again'); });
   }
