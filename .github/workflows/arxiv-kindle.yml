@@ -1,7 +1,7 @@
 name: arXiv listings
 on:
   schedule:
-    - cron: "17 2,5 * * 1-5"   # UTC. arXiv announces at 20:00 US Eastern (00:00 or 01:00 UTC); the second run is a backup.
+    - cron: "17 2,5,8,12 * * 1-5"   # UTC. arXiv announces at 20:00 US Eastern (00:00 or 01:00 UTC); later runs fill what its cache held back.
   workflow_dispatch:
 permissions: {contents: write}
 concurrency: {group: arxiv-kindle}
@@ -13,7 +13,8 @@ jobs:
       - uses: actions/checkout@v4
         with: {ref: main, fetch-depth: 2}   # 2: replacing the last commit needs its parent; with 1 the whole history would go
       - run: python3 arxiv-kindle/build.py
-      - name: Save the new days (GitHub Pages then publishes them; regular commits also keep the schedule alive)
+      - if: ${{ !cancelled() }}   # also after a failed category: the others are saved and the index names the failed one
+        name: Save the new days (GitHub Pages then publishes them; regular commits also keep the schedule alive)
         # Old days are not worth keeping: if the last commit is this job's own, it is replaced, so listings leave no history.
         # The lease makes the push fail, instead of overwriting, if someone else pushed meanwhile; the next run catches up.
         run: |
