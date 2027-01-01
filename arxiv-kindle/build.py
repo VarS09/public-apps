@@ -1,8 +1,8 @@
 """Mirror arXiv's daily listings (last 5 announcement days) as simple pages for a Kindle. Standard library only.
 
-arXiv serves its pages from a cache that can hold a copy made minutes after the announcement, empty or half filled, for
-more than a day. So no single page is trusted: every run compares each day with arXiv's "recent" list, fetches a day
-again until no paper is missing, and meanwhile shows the missing ones with what the recent list gives: all but the abstract.
+Three arXiv pages show the same papers: "new" (latest day), "catchup" (one chosen day), both with abstracts, and "recent"
+(last 5 days, no abstracts, no replacements). arXiv serves each from its own saved copy, which can be empty or half filled for
+more than a day. So every run reads all three and puts together every paper found in any of them or already stored here.
 One request every 15 seconds (arxiv.org/robots.txt).
 Papers are never stored: read.html loads them from arXiv in the reader's browser.
 """
@@ -22,8 +22,8 @@ CATEGORIES = {  # edit to taste: arXiv category -> name shown (the page sorts th
 DAYS = 5     # announcement days kept
 DELAY = 15   # seconds between requests
 SITE = Path(__file__).resolve().parent
-END = "</body></html>\n"
-REST = '<h2 id="rest">'   # starts the last section of a day page: papers whose abstract arXiv's pages do not give yet
+KINDS = ("New", "Cross", "Replacement")
+NO_ABSTRACT = "<p><i>Abstract not available yet.</i></p>"
 
 HEAD = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>{title}</title>
@@ -76,113 +76,118 @@ def entry_html(entry):
     abstract = re.search(r"<p class='mathjax'>(.*?)</p>", body, re.S)
     if abstract:
         out.append(f"<p>{text(abstract.group(1))}</p>")
+    else:
+        out.append(NO_ABSTRACT)
     return "".join(out) + "</dd>\n"
 
 
-def recent_days(source):
-    """arXiv's "recent" list -> {day: {id: entry}} of its new and cross-listed papers: what each day must contain."""
-    parts = re.split(r"<h3>\w+, (\d+ \w+ \d{4}) \(showing (\d+) of (\d+) entries \)</h3>", source)
-    days = {}
-    for date, shown, total, block in zip(parts[1::4], parts[2::4], parts[3::4], parts[4::4]):
-        entries = {re.search(r'href ?="/abs/([^"]+)"', entry).group(1): entry for entry in block.split("<dt>")[1:]}
-        if not len(entries) == int(shown) == int(total):
-            raise ValueError(f"recent list, {date}: {len(entries)} papers found, {shown} of {total} expected")
-        days[dt.datetime.strptime(date, "%d %b %Y").date()] = entries
-    if not days:
-        raise ValueError("recent list not recognised; arXiv's page layout may have changed")
-    return days
+def papers(block, total, kind=None):
+    """The papers in one section of an arXiv page: [(kind, id, our HTML)]. Stops if the section does not hold its stated total."""
+    entries = block.split("<dt>")[1:]
+    if len(entries) != int(total):
+        raise ValueError(f"{len(entries)} papers found where arXiv states {total}; its page layout may have changed")
+    return [(kind or ("Cross" if "(cross-list from" in entry else "New"), re.search(r'href ?="/abs/([^"]+)"', entry).group(1),
+             entry_html(entry)) for entry in entries]
 
 
-def day_top(category, day):
-    title = f"{CATEGORIES[category]}, {day:%A, %-d %B %Y}"
-    return HEAD.format(title=title, root="../") + f'<p><a href="../index.html">← All days</a></p>\n<h1>{title}</h1>\n'
+def read_recent(source):
+    """The "recent" page -> {day: papers}."""
+    parts = re.split(r"<h3>\w+, (\d+ \w+ \d{4}) \(showing \d+ of (\d+) entries \)</h3>", source)
+    if len(parts) < 4:
+        raise ValueError("recent page not recognised; arXiv's page layout may have changed")
+    return {dt.datetime.strptime(date, "%d %b %Y").date(): papers(block, total)
+            for date, total, block in zip(parts[1::3], parts[2::3], parts[3::3])}
 
 
-def day_page(category, day, source):
-    """The listing page, or None if this copy of arXiv's page has nothing for that day."""
-    if "No updates for" in source:
-        return None
-    sections = re.split(r"<h3>((?:New|Cross|Replacement) submissions[^<]*)</h3>", source)
-    if len(sections) < 3:
-        raise ValueError(f"{category} {day}: listing not recognised; arXiv's page layout may have changed")
-    names = list(zip(sections[1::2], sections[2::2]))
-    out = [day_top(category, day), "<ul>",
-           *(f'<li><a href="#s{i}">{text(name)}</a></li>' for i, (name, _) in enumerate(names)), "</ul>\n"]
-    for i, (name, block) in enumerate(names):
-        entries = block.split("<dt>")[1:]
-        total = int(re.search(r"of (\d+) entries", name).group(1))
-        if len(entries) != total:
-            raise ValueError(f"{category} {day}: {name!r} but {len(entries)} entries found")
-        out += [f'<h2 id="s{i}">{text(name)}</h2>\n<dl>\n', *map(entry_html, entries), "</dl>\n"]
-    return "".join(out) + END
+def read_full(source):
+    """The "new" or "catchup" page -> papers."""
+    parts = re.split(r"<h3>(New|Cross|Replacement) submissions \(showing [^<]*?of (\d+) entries\)</h3>", source)
+    if len(parts) < 4 and "No updates for" not in source and "Total of 0 entries" not in source:
+        raise ValueError("listing not recognised; arXiv's page layout may have changed")
+    return [paper for kind, total, block in zip(parts[1::3], parts[2::3], parts[3::3]) for paper in papers(block, total, kind)]
 
 
-def add_rest(page, category, day, entries):
-    """The page with a last section for the papers it lacks, from their entries in the recent list."""
-    return ((page or day_top(category, day)).removesuffix(END) + f"{REST}Abstract not available yet ({len(entries)})</h2>\n<dl>\n"
-            + "".join(map(entry_html, entries)) + "</dl>\n" + END)
-
-
-def paper_ids(page):
-    return re.findall(r'<dt>\[\d+\] <a href="https://arxiv\.org/abs/([^"]+)"', page)
-
-
-def new_day(category, source):
-    """arXiv's "new" page -> (its day, its listing page or None). It holds the latest day only."""
+def read_new(source):
+    """The "new" page -> {its day: papers}."""
     date = re.search(r"Showing new listings for \w+, (\d+ \w+ \d{4})", source)
     if not date:
-        raise ValueError(f"{category}: new listings not recognised; arXiv's page layout may have changed")
-    day = dt.datetime.strptime(date.group(1), "%d %B %Y").date()
-    return day, day_page(category, day, source) if "submissions (showing" in source else None
+        raise ValueError("new page not recognised; arXiv's page layout may have changed")
+    return {dt.datetime.strptime(date.group(1), "%d %B %Y").date(): read_full(source)}
 
 
-def update(category):
-    """Bring one category up to date. Returns (newest day arXiv lists, {day: number of papers without abstract})."""
-    folder = SITE / category
+def read_stored(path):
+    """A day page written by an earlier run -> papers."""
+    page = path.read_text(encoding="utf-8") if path.exists() else ""
+    return [(kind, re.search(r'org/abs/([^"]+)"', entry).group(1), "<dt>" + entry)
+            for kind, block in re.findall(r"<h2[^>]*>(\w+) submissions[^<]*</h2>\n<dl>\n(.*?)</dl>\n", page, re.S)
+            for entry in block.split("<dt>")[1:]]
+
+
+def combine(*sources):
+    """Every paper found in any source, once. Earlier sources win, except that an entry with an abstract beats one without."""
+    found = {}
+    for kind, ident, entry in (paper for source in sources for paper in source):
+        if ident not in found or (NO_ABSTRACT in found[ident][1] and NO_ABSTRACT not in entry):
+            found[ident] = (kind, entry)
+    return found
+
+
+def day_page(category, day, found):
+    title = f"{CATEGORIES[category]}, {day:%A, %-d %B %Y}"
+    sections = [(kind, [entry for k, entry in found.values() if k == kind]) for kind in KINDS]
+    sections = [(kind, entries) for kind, entries in sections if entries]
+    out = [HEAD.format(title=title, root="../"), f'<p><a href="../index.html">← All days</a></p>\n<h1>{title}</h1>\n<ul>',
+           *(f'<li><a href="#{kind}">{kind} submissions ({len(entries)})</a></li>' for kind, entries in sections), "</ul>\n"]
+    number = 0
+    for kind, entries in sections:
+        out.append(f'<h2 id="{kind}">{kind} submissions ({len(entries)})</h2>\n<dl>\n')
+        for entry in entries:
+            number += 1
+            out.append(re.sub(r"^<dt>\[\d+\]", f"<dt>[{number}]", entry))
+        out.append("</dl>\n")
+    return "".join(out) + "</body></html>\n"
+
+
+def update(category, today):
+    """Bring one category up to date. Returns the arXiv pages that could not be read; the others are still used."""
+    folder, failed = SITE / category, []
     folder.mkdir(parents=True, exist_ok=True)
-    listed = recent_days(fetch(f"list/{category}/recent?show=2000"))
-    # Cached separately from the recent list, so either can be the first to show a new day. Read on every run: the recent
-    # list has no replacements, so it cannot show that some are missing.
-    newest, newest_page = new_day(category, fetch(f"list/{category}/new?show=2000"))
-    if newest_page:
-        listed.setdefault(newest, {})
+
+    def read(path, reader, nothing):
+        try:
+            return reader(fetch(path))
+        except (OSError, ValueError) as error:
+            print(f"::error::{path}: {error}")
+            failed.append(path)
+            return nothing
+
+    recent = read(f"list/{category}/recent?show=2000", read_recent, {})
+    new = read(f"list/{category}/new?show=2000", read_new, {})
     stored = {dt.date.fromisoformat(path.stem) for path in folder.glob("*.html")}
-    days = sorted(listed.keys() | stored, reverse=True)[:DAYS]
-    lacking = {}
-    for day in days:
-        path, wanted = folder / f"{day}.html", listed.get(day, {})
-        best, rest, _ = (path.read_text(encoding="utf-8") if path.exists() else "").partition(REST)
-        if rest:   # the last run's stopgap section: looked for again
-            best = best + END if paper_ids(best) else ""
-        quality = lambda page: (-len(wanted.keys() - set(paper_ids(page))), len(paper_ids(page)))
-        if day == newest and newest_page:
-            best = max(best, newest_page, key=quality)
-        if not best or wanted.keys() - set(paper_ids(best)):
-            best = max(best, day_page(category, day, fetch(f"catchup/{category}/{day}?abs=True")) or "", key=quality)
-        rest = [entry for ident, entry in wanted.items() if ident not in set(paper_ids(best))]
-        if rest:
-            best = add_rest(best, category, day, rest)
-            print(f"::warning::{category} {day}: {len(rest)} of {len(wanted)} papers without abstract yet")
-        if best:
-            path.write_text(best, encoding="utf-8")
-        lacking[day] = len(rest)
-    for day in stored - set(days):
-        (folder / f"{day}.html").unlink()
-    return max(listed), lacking
+    weekdays = {day for day in (today - dt.timedelta(days=n) for n in range(14)) if day.weekday() < 5}
+    kept = []
+    for day in sorted({*recent, *new, *stored, *weekdays}, reverse=True):
+        path = folder / f"{day}.html"
+        if len(kept) == DAYS:
+            path.unlink(missing_ok=True)
+            continue
+        found = combine(new.get(day, []), read(f"catchup/{category}/{day}?abs=True", read_full, []), read_stored(path), recent.get(day, []))
+        if found:
+            path.write_text(day_page(category, day, found), encoding="utf-8")
+            kept.append(day)
+    return failed
 
 
-def index_page(listings, now):
+def index_page(failed, now):
     today = now.date()
     monday = today - dt.timedelta(days=today.weekday())
     out = [HEAD.format(title="arXiv listings", root=""), "<h1>arXiv listings</h1>\n", OPEN_BOX]
-    for category, result in listings.items():
+    for category, unread in failed.items():
         out.append(f"<h2>{CATEGORIES[category]} ({category})</h2>\n")
-        if result is None:
-            out.append("<p><b>Could not be compared with arXiv at the last check; papers may be missing.</b></p>\n")
-        newest, lacking = result or (None, {})
+        if unread:
+            out.append(f"<p><b>{len(unread)} arXiv page(s) could not be read at the last check; papers may be missing.</b></p>\n")
         pages = {dt.date.fromisoformat(path.stem): path for path in (SITE / category).glob("*.html")}
-        first = min([*pages, today])
-        days = [today - dt.timedelta(days=n) for n in range((today - first).days + 1)]
+        days = [today - dt.timedelta(days=n) for n in range((today - min(pages, default=today)).days + 1)]
         days = [day for day in days if day.weekday() < 5 or day in pages]
         for name, group in (("This week", [d for d in days if d >= monday]), ("Earlier", [d for d in days if d < monday])):
             if not group:
@@ -191,29 +196,24 @@ def index_page(listings, now):
             for day in group:
                 label = f"{day:%a, %-d %b %Y}"
                 if day in pages:
-                    counts = re.findall(r"<h2[^>]*>(\w+) submissions \(showing (?:first )?(\d+)", pages[day].read_text(encoding="utf-8"))
+                    page = pages[day].read_text(encoding="utf-8")
+                    counts = re.findall(r"<h2[^>]*>(\w+) submissions \((\d+)\)", page)
                     label = f'<a href="{category}/{day}.html">{label}</a>: ' + ", ".join(f"{n} {k.lower()}" for k, n in counts)
-                    if lacking.get(day):
-                        label += f"{' ' if counts else ''}<b>({lacking[day]} {'more ' if counts else ''}without abstract yet)</b>"
+                    if NO_ABSTRACT in page:
+                        label += f" ({page.count(NO_ABSTRACT)} without abstract yet)"
                 else:   # "no announcement" only once arXiv lists a later day
-                    label += ": no announcement" if newest and newest > day else ": not listed by arXiv yet"
+                    label += ": no announcement" if pages and max(pages) > day else ": not listed by arXiv yet"
                 out.append(f"<li>{label}</li>\n")
             out.append("</ul>\n")
-    out.append(f"<p>Last compared with arXiv: {now:%a, %-d %b %Y, %H:%M} UTC. Data from arXiv.org. Not an arXiv page.</p>" + END)
+    out.append(f"<p>Last compared with arXiv: {now:%a, %-d %b %Y, %H:%M} UTC. Data from arXiv.org. Not an arXiv page.</p></body></html>\n")
     return "".join(out)
 
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)  # arXiv dates a listing by the UTC day on which it appears
-    listings = {}
-    for category in sorted(CATEGORIES, key=CATEGORIES.get):
-        try:
-            listings[category] = update(category)
-        except (OSError, ValueError) as error:   # the other categories still go out; the run is marked failed
-            print(f"::error::{category}: {error}")
-            listings[category] = None
-    (SITE / "index.html").write_text(index_page(listings, now), encoding="utf-8")
-    sys.exit(None in listings.values())
+    failed = {category: update(category, now.date()) for category in sorted(CATEGORIES, key=CATEGORIES.get)}
+    (SITE / "index.html").write_text(index_page(failed, now), encoding="utf-8")
+    sys.exit(any(failed.values()))   # a page that could not be read marks the run as failed; everything else is saved
 
 
 if __name__ == "__main__":
