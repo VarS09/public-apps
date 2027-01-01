@@ -60,17 +60,23 @@ class Mirror(unittest.TestCase):
     def stored(self, day):
         return build.paper_ids((self.site / CAT / f"{day}.html").read_text())
 
-    def test_empty_copy_is_reported_then_filled(self):   # superconductivity, 31 December 2026
+    def test_empty_copy_is_bridged_by_the_recent_list(self):   # superconductivity, 31 December 2026
         days = {FRI: {"1"}, THU: {"2", "3"}}
         index, _ = self.run_once(self.pages(days, listing(["1"])))
-        self.assertIn("Thu, 31 Dec 2026 <b>(2 papers still missing)</b>", index)
+        self.assertIn("Thu, 31 Dec 2026</a>: <b>(2 without abstract yet)</b>", index)
+        self.assertCountEqual(self.stored(THU), ["2", "3"])
+        self.run_once(self.pages(days, listing(["1"])))   # still empty: shown once, not twice
+        self.assertCountEqual(self.stored(THU), ["2", "3"])
         index, _ = self.run_once(self.pages(days, listing(["1"]), thu=listing(["2", "3"], day=THU)))
         self.assertIn("Thu, 31 Dec 2026</a>: 2 new</li>", index)
+        self.assertEqual(self.stored(THU), ["2", "3"])
+        self.assertNotIn(build.REST, (self.site / CAT / f"{THU}.html").read_text())
 
     def test_half_filled_page_is_replaced(self):   # mesoscale, 1 January 2027
         days = {FRI: {"1", "2"}}
         index, _ = self.run_once(self.pages(days, listing(["9"], day=THU), fri=listing([], ["7"])))
-        self.assertIn("2 papers still missing", index)
+        self.assertIn("1 replacement <b>(2 more without abstract yet)</b>", index)
+        self.assertCountEqual(self.stored(FRI), ["7", "1", "2"])
         self.run_once(self.pages(days, listing(["1", "2"], ["7"])))
         self.assertEqual(self.stored(FRI), ["1", "2", "7"])
 
